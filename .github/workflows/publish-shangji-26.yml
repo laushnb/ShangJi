@@ -1,0 +1,33 @@
+name: Publish signed ShangJi 2.6
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-shangji-26.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: laushnb/ShangJi
+    steps:
+      - name: Verify signed artifacts and publish v2.6
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh release view --json tagName --jq .tagName)" = v2.5
+          gh api repos/laushnb/ShangJi/git/blobs/aaf26516ba627ccdad45e104b91e44d079f044d7 -H 'Accept: application/vnd.github.raw+json' > release.dat
+          for part in 19dde068b9760c2234b1150e5259118897c98db4 37024f5d1cd88285e17e79ecb7516f079cc58b2f 2a50b52c4e16205f98db6c1f84fb77581445d285 fef0cf5a1a56622fbcdbff95e61e173a10257776 227e960dbb19f5c0263290af5ea455fbc8eb41ed 3814b75e9fc62c33adcd38fa4b6f4847db08f06d 90ca1951c79f89248583de18fc828a0782d2b02f; do
+            gh api "repos/laushnb/ShangJi/git/blobs/$part" -H 'Accept: application/vnd.github.raw+json' >> ShangJi.apk
+          done
+          test "$(git hash-object release.dat)" = aaf26516ba627ccdad45e104b91e44d079f044d7
+          echo 'ca12035e34ef0a5d83cb465ead5f39204173d464485b2d5d6985aa09c1744b6b  ShangJi.apk' | sha256sum -c -
+          tail -n +6 release.dat > notes.txt
+          gh release create v2.6 ShangJi.apk release.dat --target "$GITHUB_SHA" --title '尚记 2.6' --notes-file notes.txt --latest
+          gh release view --json tagName,assets --jq '{tagName,files:[.assets[]|{name,size}]}'
+          mkdir verify
+          gh release download v2.6 -D verify -p ShangJi.apk -p release.dat
+          cmp verify/ShangJi.apk ShangJi.apk
+          cmp verify/release.dat release.dat
